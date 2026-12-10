@@ -5,8 +5,12 @@ approximation; backlash, static friction and thermal effects are not modeled.
 """
 from dataclasses import dataclass
 from types import SimpleNamespace
+from typing import Optional
+import warnings
 
 import numpy as np
+
+from .core import _step_count
 
 
 @dataclass(frozen=True)
@@ -16,7 +20,7 @@ class DCMotor:
     torque_constant_nm_a: float
     back_emf_constant_vs_rad: float
     gear_ratio: float
-    wheel_radius_m: float
+    wheel_radius_m: Optional[float]
     efficiency: float
     voltage_limit_v: float
     current_limit_a: float
@@ -25,41 +29,68 @@ class DCMotor:
 
     def __post_init__(self):
         positive = ('resistance_ohm', 'inductance_h', 'torque_constant_nm_a',
-                    'back_emf_constant_vs_rad', 'gear_ratio', 'wheel_radius_m',
+                    'back_emf_constant_vs_rad', 'gear_ratio',
                     'efficiency', 'voltage_limit_v', 'current_limit_a')
         for name in positive:
             v = getattr(self, name)
-            if not np.isfinite(v) or v <= 0:
+            if isinstance(v, bool) or not np.isfinite(v) or v <= 0:
                 raise ValueError(f'{name} must be finite and positive')
+        if self.wheel_radius_m is not None:
+            v = self.wheel_radius_m
+            if isinstance(v, bool) or not np.isfinite(v) or v <= 0:
+                raise ValueError('wheel_radius_m must be finite and positive')
         if self.efficiency > 1:
             raise ValueError('efficiency must be <= 1')
         for name in ('current_loop_gain_ohm', 'rotor_inertia_kg_m2'):
             v = getattr(self, name)
-            if not np.isfinite(v) or v < 0:
+            if isinstance(v, bool) or not np.isfinite(v) or v < 0:
                 raise ValueError(f'{name} must be finite and nonnegative')
+
+    @property
+    def _drive_radius(self):
+        return 1.0 if self.wheel_radius_m is None else self.wheel_radius_m
 
     @property
     def force_per_amp(self):
         return (self.efficiency*self.gear_ratio*self.torque_constant_nm_a
-                / self.wheel_radius_m)
+                / self._drive_radius)
+
+    @property
+    def torque_per_amp(self):
+        return self.efficiency*self.gear_ratio*self.torque_constant_nm_a
 
     @property
     def max_force_n(self):
         return self.force_per_amp*self.current_limit_a
 
     @property
+    def max_torque_nm(self):
+        return self.torque_per_amp*self.current_limit_a
+
+    @property
     def reflected_mass_kg(self):
-        return self.rotor_inertia_kg_m2*(self.gear_ratio/self.wheel_radius_m)**2
+        return self.rotor_inertia_kg_m2*(self.gear_ratio/self._drive_radius)**2
+
+    @property
+    def reflected_inertia_kg_m2(self):
+        return self.rotor_inertia_kg_m2*self.gear_ratio**2
 
     @property
     def nominal_force_time_constant_s(self):
         return self.inductance_h/(self.resistance_ohm+self.current_loop_gain_ohm)
 
+    def zoh_current_loop_gain(self, dt):
+        """Discrete ZOH proportional-loop gain ``(1 - exp(-R*dt/L))*(1 + K_i/R)``."""
+        return float(
+            -np.expm1(-self.resistance_ohm*dt/self.inductance_h)
+            * (1.0 + self.current_loop_gain_ohm/self.resistance_ohm)
+        )
+
     def voltage_for_force(self, force, current, cart_speed):
         """Current reference with a proportional inner loop and back-EMF feedforward."""
         i_ref = np.clip(force/self.force_per_amp,
                         -self.current_limit_a, self.current_limit_a)
-        omega = self.gear_ratio*cart_speed/self.wheel_radius_m
+        omega = self.gear_ratio*cart_speed/self._drive_radius
         voltage = (self.resistance_ohm*i_ref
                    + self.back_emf_constant_vs_rad*omega
                    + self.current_loop_gain_ohm*(i_ref-current))
@@ -69,7 +100,7 @@ class DCMotor:
     def electrical_step(self, current, voltage, cart_speed, h):
         """Exact current response at fixed cart speed; clamp at driver limit."""
         R, L = self.resistance_ohm, self.inductance_h
-        omega = self.gear_ratio*cart_speed/self.wheel_radius_m
+        omega = self.gear_ratio*cart_speed/self._drive_radius
         target = (voltage-self.back_emf_constant_vs_rad*omega)/R
         a = np.exp(-R*h/L)
         end = target+(current-target)*a
@@ -77,7 +108,7 @@ class DCMotor:
         limit = self.current_limit_a
         if abs(end) > limit:
             boundary = np.sign(end)*limit
-            if abs(current) < limit and (target-boundary)*(target-current) > 0:
+            if abs(current) <= limit and current != boundary and (target-boundary)*(target-current) > 0:
                 cross = -(L/R)*np.log((target-boundary)/(target-current))
                 cross = float(np.clip(cross, 0, h))
                 before = target*cross + (current-target)*(L/R)*(
@@ -109,6 +140,13 @@ def simulate_dc_motor(model, motor, controller, th0, *, t_max=8.0,
     lag = int(round(command_delay/dt))
     if abs(lag*dt-command_delay) > 1e-9:
         raise ValueError('command_delay must be an integer multiple of dt')
+    zoh_gain = motor.zoh_current_loop_gain(dt)
+    if motor.current_loop_gain_ohm > 0 and zoh_gain >= 2.0:
+        warnings.warn(
+            f'ZOH current loop gain {zoh_gain:.3g} >= 2 at dt={dt} s; '
+            'reduce dt or current_loop_gain_ohm for stability',
+            RuntimeWarning, stacklevel=2,
+        )
     th0 = np.asarray(th0, dtype=float)
     w0 = np.zeros(model.n) if w0 is None else np.asarray(w0, dtype=float)
     if (th0.shape != (model.n,) or w0.shape != (model.n,)
@@ -131,7 +169,7 @@ def simulate_dc_motor(model, motor, controller, th0, *, t_max=8.0,
         next_state = model.step(s, motor.force_per_amp*mean_i, dt)
         return next_state, next_i
 
-    steps = int(round(t_max/dt))
+    steps = _step_count(t_max, dt)
     for k in range(steps+1):
         t = k*dt
         if predict_delay and lag:

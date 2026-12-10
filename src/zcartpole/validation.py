@@ -108,23 +108,29 @@ def predict_force_trace(actuator, time_s, command, measured_force_n,
     offset = float(np.median(f[:baseline_count])-raw_baseline)
     delay = actuator.delay_s
     shifted = t[1:]+delay
-    events = np.unique(np.r_[t, shifted[(shifted > t[0]) & (shifted < t[-1])]])
+    in_span = shifted[(shifted > t[0]+1e-12) & (shifted < t[-1]-1e-12)]
+    if in_span.size:
+        idx = np.searchsorted(t, in_span)
+        left_ok = np.abs(in_span-t[np.maximum(idx-1, 0)]) > 1e-12
+        right_ok = np.abs(t[np.minimum(idx, len(t)-1)]-in_span) > 1e-12
+        in_span = in_span[left_ok & right_ok]
+    events = np.unique(np.r_[t, in_span])
     observed_indices = {float(time):k for k, time in enumerate(t)}
     predicted = np.empty(len(t))
     applied = np.empty(len(t))
     for k, current in enumerate(events):
         index = observed_indices.get(float(current))
         if index is not None:
-            ui = min(max(np.searchsorted(t, current-delay, side='right')-1, 0), len(t)-1)
+            ui = min(max(np.searchsorted(t, current-delay+1e-12, side='right')-1, 0), len(t)-1)
             applied[index] = u[ui]
             raw = actuator.C_force@state+actuator.D_command*u[ui]+actuator.D_velocity*v[index]
-            predicted[index] = np.clip(raw+offset, -actuator.force_limit_n,
-                                       actuator.force_limit_n)
+            predicted[index] = float(np.clip(raw, -actuator.force_limit_n,
+                                             actuator.force_limit_n))+offset
         if k == len(events)-1:
             break
         following = events[k+1]
         midpoint = (current+following)/2
-        ui = min(max(np.searchsorted(t, midpoint-delay, side='right')-1, 0), len(t)-1)
+        ui = min(max(np.searchsorted(t, midpoint-delay+1e-12, side='right')-1, 0), len(t)-1)
         vi = min(max(np.searchsorted(t, midpoint, side='right')-1, 0), len(t)-1)
         Ad, Bu, Bv, _, _, _ = actuator.discrete(float(following-current))
         state = Ad@state+Bu*u[ui]+Bv*v[vi]
@@ -171,7 +177,7 @@ def validate_actuator(model_json, measurements_csv, output_dir, *,
                    max_abs_error_n=float(np.max(np.abs(residual))),
                    mean_error_n=float(np.mean(residual)),
                    predicted_force_saturation_fraction=float(np.mean(
-                       np.abs(predicted) >= actuator.force_limit_n-1e-9)),
+                       np.abs(predicted-offset) >= actuator.force_limit_n-1e-9)),
                    nrmse_percent_of_range=(float(100*rmse/dynamic_range)
                                              if dynamic_range > 0 else None),
                    max_rmse_n=max_rmse_n, warnings=warnings)

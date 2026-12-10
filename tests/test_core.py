@@ -263,3 +263,14 @@ def test_lqr_closed_loop_trajectory_matches_triple(pair3):
     sol_old = _legacy3.simulate(old, lambda t, s: old.lqr_control(s), th0=th0, t_max=3.0)
     np.testing.assert_allclose(sol_gen.y, sol_old.y, atol=1e-6)
     np.testing.assert_allclose(sol_gen.u, sol_old.u, atol=1e-6)
+
+
+def test_lqr_weight_validation():
+    m_scalar_r = ZNCartPole(m=(0.1,), l=(0.4,), R=0.2)
+    assert m_scalar_r.R.shape == (1, 1) and m_scalar_r.R[0, 0] == pytest.approx(0.2)
+    for bad_r in (0.0, -0.1, np.eye(2), np.nan):
+        with pytest.raises(ValueError, match='R must be'):
+            ZNCartPole(m=(0.1,), l=(0.4,), R=bad_r)
+    for bad_q in (np.eye(2), -np.eye(4), np.array([[1, 2, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])):
+        with pytest.raises(ValueError, match='Q must be'):
+            ZNCartPole(m=(0.1,), l=(0.4,), Q=bad_q)

@@ -1,10 +1,10 @@
 # zcartpole
 
-`zcartpole` simulates a cart with one or more serial pendulum links. Describe the rail, cart, links, drive, initial state, and controller in JSON. The runner saves the validated inputs, trajectory, and a result summary. It can balance near upright or plan and track a swing-up.
+`zcartpole` simulates a cart (`ZNCartPole`) or a 3D rotary Furuta arm (`ZNFuruta`) with one or more serial pendulum links. Describe the rail or rotary arm, links, drive, initial state, and controller in JSON. The runner saves the validated inputs, trajectory, and a result summary. It can balance near upright or plan and track a swing-up.
 
-The actuator interface accepts a transfer function from drive command to horizontal cart force. It can represent a motor, gearbox, drive, and transmission together. A second transfer function can account for cart speed. Command delay, command bounds, and force bounds are applied in the simulation.
+The actuator interface accepts a transfer function from drive command to horizontal cart force (or rotary arm torque). It can represent a motor, gearbox, drive, and transmission together. A second transfer function can account for base speed. Command delay, command bounds, and force or torque bounds are applied in the simulation.
 
-**Status:** simulation software. Included parameter values are examples. Check the model against measurements for hardware use. The swing-up optimizer uses an ideal force input; the chosen actuator is simulated afterward.
+**Status:** simulation software. Included parameter values are examples. Check the model against measurements for hardware use. The swing-up optimizer uses an ideal force or torque input; the chosen actuator is simulated afterward.
 
 ## Install
 
@@ -71,7 +71,7 @@ result = run_system(config, 'balance_run')
 print(result.status, result.summary['simulation'])
 ```
 
-The directory must be new. Read `balance_run/summary.json` first. `status` is `caught`, `missed_catch`, `rail_violation`, or `planning_failed`. Inspect `trajectory.csv` for the simulated force, command, cart motion, and link motion. `caught` means the final state meets built-in numerical tolerances; it is not a safety certificate.
+The directory must be new. Read `balance_run/summary.json` first. `status` is `caught`, `missed_catch`, `rail_violation` (`limit_violation` for Furuta), or `planning_failed`. Inspect `trajectory.csv` for the simulated force or torque, command, base motion, and link motion. `caught` means the final state meets built-in numerical tolerances; it is not a safety certificate.
 
 The command line wrapper runs the same configuration:
 
@@ -91,7 +91,7 @@ Set `simulation.animation` to `true` and install `[viz]` to write `simulation.gi
 
 ## Documentation
 
-The source archive includes a MkDocs site. From the project folder, install `.[docs]` and run `python -m mkdocs serve`. It covers configuration, actuator models, LQR weights, outputs, Python API, mathematics, and release steps. For code examples with n = 1, 2, or 3, run `python examples/run_links.py --links 2 --mode balance -o n2_balance` from the source folder.
+The source archive includes a MkDocs site. From the project folder, install `.[docs]` and run `python -m mkdocs serve`. It covers configuration, actuator models, LQR weights, outputs, Python API, mathematics, and release steps. For code examples with n = 1, 2, or 3, run `python examples/run_links.py --links 2 --mode balance -o n2_balance` from the source folder, or `python examples/furuta_demo.py` for a 3D Furuta pendulum swing-up.
 
 ## License
 

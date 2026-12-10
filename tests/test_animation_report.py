@@ -40,3 +40,17 @@ def test_gif_contains_more_than_one_frame(tmp_path):
     output = save_animation(model, sol, tmp_path/'sample.gif', fps=5)
     with pillow.open(output) as im:
         assert im.n_frames >= 2
+
+
+def test_simulate_catch_covers_plan_horizon_when_t_extra_is_zero():
+    model = ZNCartPole(m=(0.1,), l=(0.4,), u_max=80)
+    t = np.linspace(0.0, 0.011, 5)
+    phase = np.zeros((4, 5))
+    X = np.tile(model.top_state()[:, None], (1, 5))
+    plan = SwingupResult(True, 'ok', (), (0.0,), 0.5, t=t, X=X,
+                         U=np.zeros(5), phase_X=phase, J=0.0,
+                         windings=(0,), seed_k=0)
+    sol = plan.simulate_catch(model, t_extra=0.0, dt=0.002)
+    assert sol.t[-1] >= plan.t[-1]
+    report = plan.evaluate_catch(model, sol)
+    assert report.success

@@ -54,3 +54,20 @@ def test_full_transfer_config_and_missing_speed(tmp_path):
     config.write_text(json.dumps(source))
     with pytest.raises(ValueError, match='velocity_m_s'):
         validate_actuator(config, holdout, tmp_path/'speed_missing')
+
+
+def test_delay_float_boundary_and_sensor_offset_clipping():
+    from zcartpole import LinearActuator, predict_force_trace
+
+    t = np.round(np.arange(0.0, 0.41, 0.01), 6)
+    u = np.where(t >= 0.2, 2.0, 0.0)
+    f = np.full_like(t, 12.0)
+    act = LinearActuator.from_transfer_functions(
+        [5.0], [1.0], command_min=-5.0, command_max=5.0,
+        force_limit_n=10.0, delay_s=0.1,
+    )
+    predicted, applied, offset, _ = predict_force_trace(act, t, u, f)
+    idx30 = int(np.argmin(np.abs(t - 0.3)))
+    assert offset == pytest.approx(12.0)
+    assert applied[idx30] == pytest.approx(2.0)
+    assert predicted[idx30] == pytest.approx(22.0)

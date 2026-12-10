@@ -12,6 +12,8 @@ import numpy as np
 from scipy.linalg import block_diag, expm
 from scipy.signal import tf2ss
 
+from .core import _step_count
+
 
 def _tf_realization(numerator, denominator):
     num = np.asarray(numerator, dtype=float)
@@ -157,7 +159,8 @@ def simulate_linear_actuator(model, actuator, controller, th0, *,
                     -actuator.force_limit_n, actuator.force_limit_n)), dt)
         return next_mech, next_a
 
-    steps = int(round(t_max/dt))
+    steps = _step_count(t_max, dt)
+    last_applied = 0.0
     for k in range(steps+1):
         t = k*dt
         if predict_delay and lag:
@@ -166,9 +169,11 @@ def simulate_linear_actuator(model, actuator, controller, th0, *,
                 future_s, future_a = advance(future_s, future_a, pending)
             observed_t, observed_s, observed_a = (
                 t+actuator.delay_s, future_s, future_a)
+            observed_cmd = queue[-1]
         else:
             observed_t, observed_s, observed_a = t, s, a
-        observed_force = actuator.output(observed_a, 0, observed_s[1])
+            observed_cmd = last_applied
+        observed_force = actuator.output(observed_a, observed_cmd, observed_s[1])
         desired = float(controller(observed_t, observed_s, observed_force))
         command = actuator.command_for_force(desired, observed_a,
                                               observed_s[1])
@@ -185,6 +190,7 @@ def simulate_linear_actuator(model, actuator, controller, th0, *,
             break
         if k < steps:
             s, a = advance(s, a, applied)
+            last_applied = applied
     return SimpleNamespace(
         t=np.asarray(t_values), y=np.asarray(y_values).T,
         actuator_state=np.asarray(a_values).T,

@@ -5,6 +5,8 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.linalg import solve_continuous_are
 
+from .core import _step_count
+
 
 def simulate_actuated(model, controller, th0, *, t_max=8.0, dt=0.002,
                       tau=0.0, command_delay=0.0, x0=0.0, v0=0.0, w0=None,
@@ -27,7 +29,7 @@ def simulate_actuated(model, controller, th0, *, t_max=8.0, dt=0.002,
         or command_delay < 0 or (rail_limit is not None and
                                   (not np.isfinite(rail_limit) or rail_limit <= 0))):
         raise ValueError('Invalid actuator or simulation parameters')
-    steps = int(round(t_max/dt))
+    steps = _step_count(t_max, dt)
     lag = int(round(command_delay/dt))
     if abs(lag*dt-command_delay) > 1e-9:
         raise ValueError('command_delay must be an integer multiple of dt')

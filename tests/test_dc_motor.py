@@ -71,3 +71,24 @@ def test_bad_motor_or_lqr_configuration_rejected():
     d['lqr']['angle_weights'] = [100]
     with pytest.raises(ValueError, match='length'):
         SystemConfig.from_dict(d)
+
+
+def test_electrical_step_limit_to_limit_reversal_and_zoh_warning(tmp_path):
+    motor = DCMotor(1.0, 0.01, 0.1, 0.1, 1.0, 0.1, 1.0, 100.0, 10.0)
+    end_i, mean_i = motor.electrical_step(10.0, -50.0, 0.0, 0.01)
+    assert end_i == pytest.approx(-10.0)
+    assert -10.0 < mean_i < 10.0
+
+    d = _config()
+    d['links'] = d['links'][:1]
+    d['initial']['angles_rad'] = [0.02]
+    d['initial']['angular_velocities_rad_s'] = [0.0]
+    d['lqr']['angle_weights'] = [220.0]
+    d['lqr']['angular_velocity_weights'] = [15.0]
+    d['motor']['inductance_h'] = 0.001
+    d['motor']['current_loop_gain_ohm'] = 2.0
+    d['simulation'].update(mode='balance', duration_s=0.02, animation=False)
+    with pytest.warns(RuntimeWarning, match='ZOH current loop gain'):
+        result = run_system(SystemConfig.from_dict(d), tmp_path/'zoh_warn')
+    assert result.summary['simulation']['zoh_current_loop_gain'] >= 2.0
+    assert len(result.summary['simulation']['warnings']) == 1

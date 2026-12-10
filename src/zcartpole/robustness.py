@@ -9,7 +9,7 @@ from typing import Optional, Tuple
 import numpy as np
 
 from .actuation import simulate_actuated
-from .planning import CatchReport, SwingupResult, plan_swingup
+from .planning import _UNSET, CatchReport, SwingupResult, plan_swingup
 
 
 @dataclass(frozen=True)
@@ -77,14 +77,14 @@ def assess_plan(model, plan, scenarios, *, dt=0.002, t_extra=3.0,
         peak_cart = float(np.max(np.abs(sol.y[0])))
         peak_force = float(np.max(np.abs(sol.u)))
         report = None if sol.rail_violation_time is not None else (
-            plan.evaluate_catch(model, sol))
+            plan.evaluate_catch(case.plant, sol))
         results.append(ScenarioResult(case.name, bool(report and report.success),
                                       sol.rail_violation_time, peak_cart,
                                       peak_force, report))
     return tuple(results)
 
 
-def select_robust_swingup(model, scenarios, candidates, *, N=100, x_max=0.5,
+def select_robust_swingup(model, scenarios, candidates, *, N=100, x_max=_UNSET,
                           th0=None, x0=0.0, v0=0.0, w0=None,
                           dt=0.002, t_extra=3.0,
                           controller_factory=None, predict_delay=False,
@@ -97,11 +97,14 @@ def select_robust_swingup(model, scenarios, candidates, *, N=100, x_max=0.5,
     if none passes, ``success=False`` and ``plan=None``. This is finite-case
     screening, not a min-max NLP or a statistical robustness guarantee.
     """
+    is_furuta = hasattr(model, 'arm_length')
+    if x_max is _UNSET:
+        x_max = model.phi_max if is_furuta else 0.5
     scenarios, candidates = tuple(scenarios), tuple(candidates)
     if not scenarios or not candidates:
         raise ValueError('Scenarios and candidate settings cannot be empty')
     if (not np.isfinite(min_cart_clearance) or min_cart_clearance < 0
-            or min_cart_clearance >= x_max):
+            or (x_max is not None and min_cart_clearance >= x_max)):
         raise ValueError('min_cart_clearance must be in [0, x_max)')
     tried = []
     best = None
@@ -118,7 +121,7 @@ def select_robust_swingup(model, scenarios, candidates, *, N=100, x_max=0.5,
                              prediction_tau=prediction_tau) if (
                                  plan.success) else ()
         passed = bool(checks) and all(
-            c.success and c.max_cart <= x_max-min_cart_clearance+1e-9
+            c.success and (x_max is None or c.max_cart <= x_max-min_cart_clearance+1e-9)
             for c in checks)
         tried.append(CandidateResult(dict(settings), plan, checks, passed))
         if passed and (best is None or plan.J < best.J):

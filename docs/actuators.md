@@ -37,7 +37,17 @@ The speed term here represents an illustrative `−2 N/(m/s)` effect. The comman
 | `force_lag` | `max_force_n` | `time_constant_s` and `command_delay_s` default 0. Legacy force-request model; requests and limits are in N. |
 | `dc` | `resistance_ohm`, `inductance_h`, `torque_constant_nm_a`, `back_emf_constant_vs_rad`, `gear_ratio`, `wheel_radius_m`, `efficiency`, `voltage_limit_v`, `current_limit_a` | `current_loop_gain_ohm`, `rotor_inertia_kg_m2`, `command_delay_s` default 0. Explicit electrical and gearing approximation. |
 
-The common linear-actuator fields are `command_unit` (default `command`), `command_delay_s` (default 0), and `tracking_horizon_s` (default 0.002 s). All three linear types require command bounds and a force limit. Supply a whole-chain model when using a geared or stepped system; do not derive motor force from a frame designation. The DC model assumes no wheel slip and fixed efficiency. See [model scope](scope.md).
+The common linear-actuator fields are `command_unit` (default `command`), `command_delay_s` (default 0), and `tracking_horizon_s` (default 0.002 s). All three linear types require command bounds and a force (or torque) limit. Supply a whole-chain model when using a geared or stepped system; do not derive motor force from a frame designation. The DC model assumes no wheel slip and fixed efficiency. See [model scope](scope.md).
+
+### Furuta torque fields (`system_type: "furuta"`)
+
+When `system_type` is `"furuta"`, the drive output is arm torque in $\mathrm{N\cdot m}$ and the speed input is arm angular speed in $\mathrm{rad/s}$:
+
+- `transfer_function`: use `command_to_torque`, optional `velocity_to_torque`, and `torque_limit_nm` (the corresponding `*_force` / `force_limit_n` names are also accepted).
+- `identified_first_order`: use `gain_nm_per_command`, optional `velocity_gain_nms_rad`, and `torque_limit_nm`.
+- `state_space`: use `C_torque` and `torque_limit_nm`.
+- `torque_lag` (default for Furuta): requires `max_torque_nm` with optional `time_constant_s` and `command_delay_s`.
+- `dc`: `wheel_radius_m` is optional and defaults to `null` for direct geared rotary torque (`torque_per_amp = efficiency * gear_ratio * torque_constant_nm_a`, reflected inertia `rotor_inertia_kg_m2 * gear_ratio**2`).
 
 ## Choose and check parameters
 

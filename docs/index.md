@@ -1,6 +1,6 @@
 # zcartpole documentation
 
-Model a cart with serial pendulum links, plan a swing-up, and record a closed-loop simulation with a chosen actuator. All physical inputs use SI units. The number of links is the length of the `links` array.
+Model a cart or rotary Furuta arm with serial pendulum links, plan a swing-up, and record a closed-loop simulation with a chosen actuator. All physical inputs use SI units. The number of links is the length of the `links` array. Set `system_type` to `"furuta"` in JSON or use `ZNFuruta` in Python for the 3D rotary pendulum.
 
 ## Choose a path
 

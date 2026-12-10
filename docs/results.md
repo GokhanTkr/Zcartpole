@@ -12,15 +12,15 @@
 
 ## Read `summary.json`
 
-`status` is `caught`, `missed_catch`, `rail_violation`, or `planning_failed`. `plan` is null in balance mode; in swing-up it contains `success`, `message`, `J`, `seed_k`, `windings`, and `attempts`. Each attempt contains solver convergence, validation, cost or null, winding count, iterations, runtime, reason, terminal error, and peak bounds. A solver success alone does not establish an acceptable plan.
+`status` is `caught`, `missed_catch`, `rail_violation` (`limit_violation` when `system_type` is `"furuta"` and `arm.max_angle_rad` is crossed), or `planning_failed`. `plan` is null in balance mode; in swing-up it contains `success`, `message`, `J`, `seed_k`, `windings`, and `attempts`. Each attempt contains solver convergence, validation, cost or null, winding count, iterations, runtime, reason, terminal error, and peak bounds. A solver success alone does not establish an acceptable plan.
 
-`simulation` is null after `planning_failed`. Otherwise it records sample count, final time, first rail crossing, peak cart displacement, peak applied force, peak command, command unit, final cart position, and wrapped final angles. Linear-actuator runs also record peak requested force, command and force saturation fractions, and actuator state count. DC runs also record current and voltage peaks, voltage saturation, electrical energy, and copper loss. The balance result has `balance_terminal`; a swing-up tracked without rail breach has `catch`. If rail breach occurs, there is no terminal catch assessment.
+`simulation` is null after `planning_failed`. Otherwise it records sample count, final time, first rail or arm-limit crossing, peak cart displacement (or `peak_arm_rad`), peak applied force (or `peak_applied_torque_nm`), peak command, command unit, final cart position (or `final_arm_rad`), and wrapped final angles. Linear-actuator runs also record peak requested effort, command and force/torque saturation fractions, and actuator state count. DC runs also record current and voltage peaks, voltage saturation, electrical energy, copper loss, the discrete ZOH current-loop gain (`zoh_current_loop_gain`), and any stability `warnings` when that gain reaches or exceeds 2. The balance result has `balance_terminal`; a swing-up tracked without crossing a limit has `catch`. If a limit breach occurs, there is no terminal catch assessment.
 
 The built-in terminal tolerances are 0.05 m cart position, 0.1 rad maximum angle, 0.1 m/s cart speed, and 0.2 rad/s maximum angular speed. `caught` means this numerical test passed at the final sample. It does not imply low peak force, no saturation, physical clearance, or hardware safety. A rail crossing stops the simulation without an impact model.
 
 ## Read `trajectory.csv`
 
-All trajectories start with `time_s`, `cart_position_m`, `cart_velocity_m_s`. For each link i they include `link_i_angle_rad`, `link_i_omega_rad_s`, `link_i_tip_x_m`, `link_i_tip_y_m`. Then come `mechanical_energy_j`, `cart_friction_force_n` and force fields.
+All trajectories start with `time_s`, `cart_position_m`, `cart_velocity_m_s` (or `arm_angle_rad`, `arm_velocity_rad_s` for Furuta). For each link i they include `link_i_angle_rad`, `link_i_omega_rad_s`, `link_i_tip_x_m`, `link_i_tip_y_m` (plus `link_i_tip_z_m` for 3D Furuta coordinates). Then come `mechanical_energy_j`, `cart_friction_force_n` (or `arm_friction_torque_nm`), and force or torque fields (`nominal_torque_nm`, `applied_torque_nm`, `requested_torque_nm`, `motor_command_nm` for Furuta).
 
 | Run | Force and command columns |
 |---|---|

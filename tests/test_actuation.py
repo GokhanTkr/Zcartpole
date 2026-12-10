@@ -65,3 +65,24 @@ def test_candidate_screen_reports_no_passing_candidate():
     assert not chosen.success
     assert chosen.plan is None
     assert len(chosen.candidates[0].scenarios) == 1
+
+
+def test_assess_plan_uses_scenario_plant_force_limit():
+    from types import SimpleNamespace
+    from zcartpole import SwingupResult, assess_plan
+
+    nominal = ZNCartPole(m=(0.1,), l=(0.4,), u_max=80.0)
+    stronger = ZNCartPole(m=(0.1,), l=(0.4,), u_max=100.0)
+    t = np.array([0.0, 0.01, 0.02])
+    phase = np.zeros((4, 3))
+    X = np.tile(nominal.top_state()[:, None], (1, 3))
+    plan = SwingupResult(True, 'ok', (), (0.0,), 0.5, t=t, X=X,
+                         U=np.zeros(3), phase_X=phase, J=0.0,
+                         windings=(0,), seed_k=0)
+    results = assess_plan(
+        nominal, plan, [RobustScenario('stronger', stronger)],
+        dt=0.01, t_extra=0.0,
+        controller_factory=lambda m, p: SimpleNamespace(control=lambda t, s, f: 90.0),
+    )
+    assert results[0].max_force == pytest.approx(90.0)
+    assert results[0].catch.within_limits

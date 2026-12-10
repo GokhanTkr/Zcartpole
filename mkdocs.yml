@@ -1,5 +1,5 @@
 site_name: zcartpole
-site_description: Cart and serial pendulum simulation and control
+site_description: Cart-pole and Furuta serial pendulum simulation and control
 docs_dir: docs
 
 theme:

@@ -43,13 +43,16 @@ class CatchReport:
     peak_tracking_angle_error: float
 
 
+_UNSET = object()
+
+
 @dataclass
 class SwingupResult:
     success: bool
     message: str
     attempts: Tuple[SwingupAttempt, ...]
     th0: Tuple[float, ...]
-    x_max: float
+    x_max: Optional[float]
     cart_margin: float = 0.0
     t: Optional[np.ndarray] = None
     X: Optional[np.ndarray] = None       # existing z layout: x,v,c,s,w,...
@@ -120,7 +123,7 @@ class SwingupResult:
         peak_tracking = float(np.max(np.abs(np.arctan2(np.sin(delta), np.cos(delta)))))
         caught = (last_cart <= cart_tol and last_speed <= speed_tol
                   and last_angle <= angle_tol and last_omega <= omega_tol)
-        within = (max_cart <= self.x_max + limit_tol
+        within = ((True if self.x_max is None else max_cart <= self.x_max + limit_tol)
                   and max_force <= model.u_max + limit_tol)
         return CatchReport(bool(caught and within), bool(caught), bool(within),
                            last_cart, last_speed, last_angle, last_omega,
@@ -154,23 +157,27 @@ def _check_solution(model, X, U, J, x_max):
                                abs(U[-1])))
     max_cart = float(np.max(np.abs(X[0])))
     max_force = float(np.max(np.abs(U)))
-    valid = (terminal_error < 1e-4 and max_cart <= x_max+1e-5
+    within_bound = True if x_max is None else (max_cart <= x_max + 1e-5)
+    valid = (terminal_error < 1e-4 and within_bound
              and max_force <= model.u_max+1e-5)
     return (bool(valid), 'ok' if valid else 'constraint_violation', winding,
             terminal_error, max_cart, max_force)
 
 
-def plan_swingup(model, *, T=None, N=100, x_max=0.5, th0=None,
+def plan_swingup(model, *, T=None, N=100, x_max=_UNSET, th0=None,
                  seeds=(0, 1), w_penalty=None, max_iter=1000,
                  cart_margin=0.005, x0=0.0, v0=0.0, w0=None):
     """Find the cheapest valid local swing-up among winding-shaped phase seeds.
 
     No winding is fixed in the NLP. The returned ``X`` uses the model's z
     layout and works with ``TVLQRTracker``; ``phase_X`` preserves full turns.
-    Failed seeds remain in ``attempts``. The nominal cart path is bounded by
-    ``x_max-cart_margin`` to leave tracking room; closed-loop feasibility is
-    measured separately with ``evaluate_catch``. CasADi is needed only here.
+    Failed seeds remain in ``attempts``. The nominal base path is bounded by
+    ``x_max-cart_margin`` when ``x_max`` is given (or ``model.phi_max`` for
+    ``ZNFuruta`` when omitted). CasADi is needed only here.
     """
+    is_furuta = hasattr(model, 'arm_length')
+    if x_max is _UNSET:
+        x_max = model.phi_max if is_furuta else 0.5
     if T is None:
         T = 3.0*max(model.n-1, 1)
     if th0 is None:
@@ -180,19 +187,20 @@ def plan_swingup(model, *, T=None, N=100, x_max=0.5, th0=None,
     if w_penalty is None:
         w_penalty = 0.0 if model.n <= 2 else 3e-3
     seed_ks = tuple(dict.fromkeys(seeds))
+    bound_invalid = ((not is_furuta) if x_max is None else
+                     (not np.isfinite(x_max) or x_max <= 0
+                      or cart_margin >= x_max or abs(x0) >= x_max-cart_margin))
     if (not np.isfinite(T) or T <= 0 or not isinstance(N, int) or N < 2
-        or not np.isfinite(x_max) or x_max <= 0
         or not np.isfinite(cart_margin) or cart_margin < 0
-        or cart_margin >= x_max or len(th0) != model.n
+        or bound_invalid or len(th0) != model.n
         or not np.isfinite(th0).all() or len(w0) != model.n
         or not np.isfinite(w0).all() or not np.isfinite(x0)
-        or abs(x0) >= x_max-cart_margin or not np.isfinite(v0)
-        or not np.isfinite(w_penalty)
+        or not np.isfinite(v0) or not np.isfinite(w_penalty)
         or w_penalty < 0 or not isinstance(max_iter, int) or max_iter < 1
         or not seed_ks or any(type(k) is not int or k < 0 for k in seed_ks)):
         raise ValueError('Invalid T, N, x_max, cart_margin, th0, w_penalty, max_iter or seeds')
 
-    nominal_bound = x_max-cart_margin
+    nominal_bound = None if x_max is None else x_max-cart_margin
     attempts = []
     best = None
     for k in seed_ks:

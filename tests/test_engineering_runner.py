@@ -78,3 +78,41 @@ def test_swingup_with_nonzero_initial_state(tmp_path):
     assert float(first['cart_velocity_m_s']) == pytest.approx(.01, abs=1e-5)
     assert float(first['link_1_omega_rad_s']) == pytest.approx(.02, abs=1e-5)
     assert 'nominal_force_n' in first
+
+
+def test_swingup_rejects_initial_cart_inside_margin_and_checks_viz_before_mkdir(tmp_path, monkeypatch):
+    d = _example()
+    d['initial']['cart_position_m'] = 0.496
+    d['simulation'].update(mode='swingup', cart_margin_m=0.005)
+    with pytest.raises(ValueError, match='cart_margin_m'):
+        SystemConfig.from_dict(d)
+
+    d['links'] = d['links'][:1]
+    d['initial']['angles_rad'] = [0.03]
+    d['initial']['angular_velocities_rad_s'] = [0.0]
+    d['initial']['cart_position_m'] = 0.0
+    d['simulation'].update(mode='balance', duration_s=0.1, animation=True)
+    cfg = SystemConfig.from_dict(d)
+    import sys
+    monkeypatch.setitem(sys.modules, 'matplotlib.pyplot', None)
+    out = tmp_path / 'viz_missing'
+    with pytest.raises(ValueError, match='viz'):
+        run_system(cfg, out)
+    assert not out.exists()
+
+
+def test_dc_summary_excludes_unapplied_final_step_voltage_and_command(tmp_path):
+    from pathlib import Path
+    dc_cfg = json.loads(
+        (Path(__file__).resolve().parents[1] / 'examples' / 'dc_motor_system.json').read_text(encoding='utf-8')
+    )
+    dc_cfg['links'] = dc_cfg['links'][:1]
+    dc_cfg['initial']['angles_rad'] = [0.05]
+    dc_cfg['initial']['angular_velocities_rad_s'] = [0.0]
+    dc_cfg['lqr']['angle_weights'] = [220.0]
+    dc_cfg['lqr']['angular_velocity_weights'] = [15.0]
+    dc_cfg['motor']['command_delay_s'] = 0.002
+    dc_cfg['simulation'].update(mode='balance', dt_s=0.002, duration_s=0.002, animation=False)
+    result = run_system(SystemConfig.from_dict(dc_cfg), tmp_path / 'dc_one_step')
+    assert result.summary['simulation']['peak_applied_voltage_v'] == pytest.approx(0.0)
+    assert result.summary['simulation']['electrical_energy_j'] == pytest.approx(0.0)

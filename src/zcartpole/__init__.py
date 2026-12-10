@@ -2,6 +2,7 @@
 
 The core uses NumPy and SciPy. Swing-up loads CasADi only when called."""
 from .core import ZNCartPole, TVLQRTracker, simulate
+from .furuta import ZNFuruta
 from .planning import CatchReport, SwingupAttempt, SwingupResult, plan_swingup
 from .animation import save_animation
 from .actuation import (simulate_actuated, ActuatorTVLQRTracker,
@@ -16,7 +17,7 @@ from ._version import __version__
 from .robustness import (RobustScenario, ScenarioResult, CandidateResult,
                          RobustPlanResult, assess_plan, select_robust_swingup)
 
-__all__ = ["ZNCartPole", "TVLQRTracker", "simulate", "plan_swingup",
+__all__ = ["ZNCartPole", "ZNFuruta", "TVLQRTracker", "simulate", "plan_swingup",
            "SwingupAttempt", "SwingupResult", "CatchReport", "save_animation",
            "simulate_actuated", "ActuatorTVLQRTracker", "ActuatorLQRController",
            "SystemConfig", "RunResult", "run_system",

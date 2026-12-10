@@ -6,14 +6,14 @@ planner and the research benchmarks so both use the same transcription.
 import time
 import numpy as np
 
-from .symbolic import symbolic_accel
+from .symbolic import symbolic_accel, symbolic_furuta_accel
 
 
 def build_phase_seed(model, T, N, th0, k, x_max, x0=0.0, v0=0.0, w0=None):
     """Make an unwrapped phase guess; k labels a seed, not a terminal constraint."""
     tt = np.linspace(0, 1, N + 1)
     X = np.zeros((2 + 2*model.n, N + 1))
-    amp = min(0.3, 0.9*x_max)
+    amp = 0.5 if x_max is None else min(0.3, 0.9*x_max)
     X[0] = amp*np.sin(2*np.pi*tt)
     X[1] = amp*(2*np.pi/T)*np.cos(2*np.pi*tt)
     for i in range(model.n):
@@ -43,13 +43,15 @@ def theta_optimize_swingup(model, T, N, x_max, th0, windings,
     n = model.n
     dim = 2 + 2 * n
 
+    accel_fn = symbolic_furuta_accel if hasattr(model, 'arm_length') else symbolic_accel
+
     def f(X, u):
         th = [X[2 + 2 * i] for i in range(n)]
         ws = [X[3 + 2 * i] for i in range(n)]
         cs = [ca.cos(t) for t in th]
         ss = [ca.sin(t) for t in th]
 
-        a = symbolic_accel(model, cs, ss, ws, u, X[1])
+        a = accel_fn(model, cs, ss, ws, u, X[1])
         deriv = [X[1], a[0]]
         for i in range(n):
             deriv += [ws[i], a[i + 1]]
@@ -79,7 +81,8 @@ def theta_optimize_swingup(model, T, N, x_max, th0, windings,
             opti.subject_to(ca.sin(X[2 + 2*i, N]/2) == 0)
     else:
         opti.subject_to(X[:, N] == xN_state)
-    opti.subject_to(opti.bounded(-x_max, X[0, :], x_max))
+    if x_max is not None:
+        opti.subject_to(opti.bounded(-x_max, X[0, :], x_max))
     opti.subject_to(opti.bounded(-model.u_max, U, model.u_max))
     opti.subject_to(U[:, N] == 0)
     w_pen = sum(ca.sumsqr(X[3 + 2 * i, :]) for i in range(n))
@@ -96,7 +99,8 @@ def theta_optimize_swingup(model, T, N, x_max, th0, windings,
             target = 2*np.pi*(windings[i] if windings is not None else 1)
             opti.set_initial(X[2 + 2 * i, :], th0[i] + (target - th0[i]) * tt)
             opti.set_initial(X[3 + 2 * i, :], (target - th0[i]) / T)
-        opti.set_initial(X[0, :], min(0.3, 0.9 * x_max) * np.sin(2 * np.pi * tt))
+        amp = 0.5 if x_max is None else min(0.3, 0.9 * x_max)
+        opti.set_initial(X[0, :], amp * np.sin(2 * np.pi * tt))
     opti.solver('ipopt', {'ipopt.print_level': 0, 'print_time': 0,
                           'ipopt.max_iter': max_iter, 'ipopt.tol': 1e-6,
                           'ipopt.hessian_approximation': 'limited-memory'})

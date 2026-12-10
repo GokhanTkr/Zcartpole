@@ -134,6 +134,7 @@ For swing-up, compare `plan.csv` (ideal force) with `trajectory.csv` (actuator s
 | `examples/dc_motor_system.json` | Optional electrical motor format. |
 | `examples/engineer_system.json` | Legacy force-lag format. |
 | `examples/animate_link_counts.py` | GIFs for n = 1, 2, and 3 using an ideal-force simulation. |
+| `examples/furuta_demo.py` | 3D Furuta swing-up, 3D GIF, and DC motor runner example. |
 | `examples/benchmark_math.py` | Warm mechanical-step timings for Python and Numba. |
 | `examples/robustness_checks.py`, `examples/actuated_robustness.py` | Selected parameter scenarios. |
 | `examples/actuator_step_measurement.csv`, `examples/actuator_validation_measurement.csv` | Input formats for optional fitting and validation commands. |

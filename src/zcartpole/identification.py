@@ -40,11 +40,22 @@ def fit_first_order_step(time_s, command, force_n):
         gain, tau, delay, offset = p
         elapsed = np.maximum(t-t_step-delay, 0)
         return offset+gain*du*(-np.expm1(-elapsed/tau))
-    initial = [(final-baseline)/du, max(span/5, dt/10), 0, baseline]
-    result = least_squares(lambda p: response(p)-f, initial,
-                           bounds=([-np.inf, dt/100, 0, -np.inf],
-                                   [np.inf, span*20, span*.9, np.inf]),
-                           max_nfev=3000)
+    bounds = ([-np.inf, dt/100, 0, -np.inf],
+              [np.inf, span*20, span*.9, np.inf])
+    onset_hits = np.flatnonzero(np.abs(f[index:]-baseline) >= 0.1*abs(final-baseline))
+    delay_candidates = [0.0]
+    if onset_hits.size:
+        onset_delay = float(np.clip(t[index+int(onset_hits[0])]-t_step-dt, 0.0, span*0.85))
+        delay_candidates.append(onset_delay)
+        delay_candidates.append(float(np.clip(onset_delay+dt, 0.0, span*0.85)))
+    best_result = None
+    for delay0 in dict.fromkeys(delay_candidates):
+        initial = [(final-baseline)/du, max(span/5, dt/10), delay0, baseline]
+        candidate = least_squares(lambda p: response(p)-f, initial,
+                                  bounds=bounds, max_nfev=3000)
+        if best_result is None or candidate.cost < best_result.cost:
+            best_result = candidate
+    result = best_result
     gain, tau, delay, offset = result.x
     predicted = response(result.x)
     rmse = float(np.sqrt(np.mean((f-predicted)**2)))
